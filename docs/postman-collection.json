@@ -1,0 +1,144 @@
+{
+  "info": {
+    "name": "Italy Professional Invoice Totals API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Health",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "x-rapidapi-key",
+            "value": "{{rapidapiKey}}"
+          },
+          {
+            "key": "x-rapidapi-host",
+            "value": "italy-professional-invoice-totals-api.p.rapidapi.com"
+          }
+        ],
+        "url": {
+          "raw": "https://italy-professional-invoice-totals-api.p.rapidapi.com/health",
+          "protocol": "https",
+          "host": [
+            "italy-professional-invoice-totals-api.p.rapidapi.com"
+          ],
+          "path": [
+            "health"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Presets",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "x-rapidapi-key",
+            "value": "{{rapidapiKey}}"
+          },
+          {
+            "key": "x-rapidapi-host",
+            "value": "italy-professional-invoice-totals-api.p.rapidapi.com"
+          }
+        ],
+        "url": {
+          "raw": "https://italy-professional-invoice-totals-api.p.rapidapi.com/presets",
+          "protocol": "https",
+          "host": [
+            "italy-professional-invoice-totals-api.p.rapidapi.com"
+          ],
+          "path": [
+            "presets"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Calculate cassa",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "x-rapidapi-key",
+            "value": "{{rapidapiKey}}"
+          },
+          {
+            "key": "x-rapidapi-host",
+            "value": "italy-professional-invoice-totals-api.p.rapidapi.com"
+          }
+        ],
+        "url": {
+          "raw": "https://italy-professional-invoice-totals-api.p.rapidapi.com/calculate?fee=1000&professionalFundRate=4&vatRate=22&withholdingRate=20",
+          "protocol": "https",
+          "host": [
+            "italy-professional-invoice-totals-api.p.rapidapi.com"
+          ],
+          "path": [
+            "calculate"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Calculate rivalsa INPS",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "x-rapidapi-key",
+            "value": "{{rapidapiKey}}"
+          },
+          {
+            "key": "x-rapidapi-host",
+            "value": "italy-professional-invoice-totals-api.p.rapidapi.com"
+          }
+        ],
+        "url": {
+          "raw": "https://italy-professional-invoice-totals-api.p.rapidapi.com/calculate?fee=1000&inpsRechargeRate=4&vatRate=22&withholdingRate=20",
+          "protocol": "https",
+          "host": [
+            "italy-professional-invoice-totals-api.p.rapidapi.com"
+          ],
+          "path": [
+            "calculate"
+          ]
+        }
+      }
+    },
+    {
+      "name": "From net",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "x-rapidapi-key",
+            "value": "{{rapidapiKey}}"
+          },
+          {
+            "key": "x-rapidapi-host",
+            "value": "italy-professional-invoice-totals-api.p.rapidapi.com"
+          }
+        ],
+        "url": {
+          "raw": "https://italy-professional-invoice-totals-api.p.rapidapi.com/from-net?netPayable=1000&professionalFundRate=4&vatRate=22&withholdingRate=20",
+          "protocol": "https",
+          "host": [
+            "italy-professional-invoice-totals-api.p.rapidapi.com"
+          ],
+          "path": [
+            "from-net"
+          ]
+        }
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "rapidapiKey",
+      "value": ""
+    }
+  ]
+}

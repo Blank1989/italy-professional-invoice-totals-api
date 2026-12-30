@@ -1,0 +1,79 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Italy Professional Invoice Totals API",
+    "version": "1.0.0",
+    "description": "Compenso, cassa, rivalsa INPS, IVA, ritenuta, bollo, split payment, netto a pagare."
+  },
+  "servers": [
+    {
+      "url": "https://italy-professional-invoice-totals-api.p.rapidapi.com"
+    }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "summary": "Health check",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "RapidAPI gateway required"
+          }
+        }
+      }
+    },
+    "/presets": {
+      "get": {
+        "summary": "Presets",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "RapidAPI gateway required"
+          }
+        }
+      }
+    },
+    "/calculate": {
+      "get": {
+        "summary": "Calculate invoice totals",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "RapidAPI gateway required"
+          }
+        }
+      }
+    },
+    "/from-net": {
+      "get": {
+        "summary": "Fee needed for target net",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "RapidAPI gateway required"
+          }
+        }
+      }
+    }
+  }
+}
