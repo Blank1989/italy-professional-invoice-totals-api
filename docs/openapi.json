@@ -3,76 +3,1785 @@
   "info": {
     "title": "Italy Professional Invoice Totals API",
     "version": "1.0.0",
-    "description": "Compenso, cassa, rivalsa INPS, IVA, ritenuta, bollo, split payment, netto a pagare."
+    "description": "Deterministic calculation of Italian professional invoice totals (totale fattura professionista): fee (compenso), professional fund (cassa previdenziale), INPS recharge (rivalsa INPS), taxable expenses, VAT (IVA), withholding tax (ritenuta d'acconto), stamp duty (imposta di bollo), split payment and net payable (netto a pagare), plus the inverse calculation (fee needed for a target net). Amounts are EUR, rounded to cents; rates are percentages (22 = 22%). Cassa and rivalsa INPS are in the VAT base; rivalsa INPS is also in the withholding base, cassa professionale is not. Reference calculation only, not tax advice."
   },
   "servers": [
     {
-      "url": "https://italy-professional-invoice-totals-api.p.rapidapi.com"
+      "url": "https://italy-professional-invoice-totals-api.p.rapidapi.com",
+      "description": "RapidAPI gateway"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Invoice totals",
+      "description": "Calculate / reverse-calculate Italian professional invoice totals."
+    },
+    {
+      "name": "Meta",
+      "description": "Health check and scenario presets (public, no RapidAPI key needed)."
     }
   ],
   "paths": {
     "/health": {
       "get": {
+        "tags": [
+          "Meta"
+        ],
         "summary": "Health check",
+        "operationId": "getHealth",
+        "security": [],
+        "description": "Public. Returns service status, version and the list of endpoints.",
         "responses": {
           "200": {
-            "description": "OK"
-          },
-          "400": {
-            "description": "Invalid input"
-          },
-          "401": {
-            "description": "RapidAPI gateway required"
+            "description": "Service is up.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                },
+                "example": {
+                  "status": "ok",
+                  "service": "Italy Professional Invoice Totals API",
+                  "version": "1.0.0",
+                  "endpoints": [
+                    "/calculate?fee=1000&professionalFundRate=4&vatRate=22&withholdingRate=20",
+                    "/from-net?netPayable=1000&professionalFundRate=4&vatRate=22&withholdingRate=20",
+                    "/presets",
+                    "/health"
+                  ],
+                  "source": "Agenzia delle Entrate guidance on ritenuta, cassa/rivalsa and bollo"
+                }
+              }
+            }
           }
         }
       }
     },
     "/presets": {
       "get": {
-        "summary": "Presets",
+        "tags": [
+          "Meta"
+        ],
+        "summary": "Scenario presets",
+        "operationId": "getPresets",
+        "security": [],
+        "description": "Public. Common parameter presets (cassa 4%, gestione separata rivalsa INPS 4%, regime forfettario, split payment PA) to merge into /calculate or /from-net calls.",
         "responses": {
           "200": {
-            "description": "OK"
-          },
-          "400": {
-            "description": "Invalid input"
-          },
-          "401": {
-            "description": "RapidAPI gateway required"
+            "description": "Preset parameter sets.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Presets"
+                },
+                "example": {
+                  "presets": {
+                    "professionalFund": {
+                      "label": "Professionista con cassa 4%, IVA 22%, ritenuta 20%",
+                      "params": {
+                        "professionalFundRate": 4,
+                        "vatRate": 22,
+                        "withholdingRate": 20
+                      }
+                    },
+                    "gestioneSeparata": {
+                      "label": "Gestione separata, rivalsa INPS 4%, IVA 22%, ritenuta 20%",
+                      "params": {
+                        "inpsRechargeRate": 4,
+                        "vatRate": 22,
+                        "withholdingRate": 20
+                      }
+                    },
+                    "forfettario": {
+                      "label": "Regime forfettario: no IVA, no ritenuta, bollo automatico",
+                      "params": {
+                        "vatRate": 0,
+                        "applyWithholding": false,
+                        "stampDuty": "auto"
+                      }
+                    },
+                    "splitPaymentPA": {
+                      "label": "Split payment PA: IVA esposta ma pagata dal cliente",
+                      "params": {
+                        "vatRate": 22,
+                        "splitPayment": true,
+                        "applyWithholding": false
+                      }
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
     },
     "/calculate": {
       "get": {
-        "summary": "Calculate invoice totals",
+        "tags": [
+          "Invoice totals"
+        ],
+        "summary": "Calculate invoice totals from a fee",
+        "operationId": "calculateInvoiceTotals",
+        "security": [
+          {
+            "RapidApiKey": [],
+            "RapidApiHost": []
+          }
+        ],
+        "description": "From fee (compenso) computes cassa/rivalsa, VAT base and VAT, withholding base and ritenuta, stamp duty, gross total, split-payment VAT and net payable. Example: /calculate?fee=1000&professionalFundRate=4&vatRate=22&withholdingRate=20 -> netPayable 1068.80.",
+        "parameters": [
+          {
+            "name": "fee",
+            "in": "query",
+            "required": true,
+            "description": "Professional fee / compenso in EUR, before cassa/rivalsa, VAT and withholding. Required on /calculate. Decimal comma accepted (e.g. 1000,50).",
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10000000
+            },
+            "example": 1000
+          },
+          {
+            "name": "taxableExpenses",
+            "in": "query",
+            "required": false,
+            "description": "Taxable expenses / spese imponibili in EUR. Added to the VAT base and to the withholding base. Decimal comma accepted.",
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10000000,
+              "default": 0
+            },
+            "example": 0
+          },
+          {
+            "name": "vatRate",
+            "in": "query",
+            "required": false,
+            "description": "VAT rate / aliquota IVA as a percentage (22 means 22%). Use 0 for forfettario / VAT-exempt / out-of-scope invoices (stamp duty may then apply).",
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100,
+              "default": 22
+            },
+            "example": 22
+          },
+          {
+            "name": "professionalFundRate",
+            "in": "query",
+            "required": false,
+            "description": "Professional-order fund / cassa previdenziale recharge rate as a percentage of the fee (typically 4). Included in the VAT base, excluded from the withholding base. Mutually exclusive with inpsRechargeRate: setting both above 0 returns 400.",
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 20,
+              "default": 0
+            },
+            "example": 4
+          },
+          {
+            "name": "inpsRechargeRate",
+            "in": "query",
+            "required": false,
+            "description": "INPS separate-management recharge / rivalsa INPS rate as a percentage of the fee (typically 4). Included in both the VAT base and the withholding base. Mutually exclusive with professionalFundRate: setting both above 0 returns 400.",
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 20,
+              "default": 0
+            },
+            "example": 0
+          },
+          {
+            "name": "withholdingRate",
+            "in": "query",
+            "required": false,
+            "description": "Withholding tax / ritenuta d'acconto rate as a percentage (typically 20). Applied to fee + taxableExpenses + INPS recharge (cassa excluded) when applyWithholding is true.",
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100,
+              "default": 20
+            },
+            "example": 20
+          },
+          {
+            "name": "applyWithholding",
+            "in": "query",
+            "required": false,
+            "description": "Whether to apply withholding tax (ritenuta d'acconto). Set false e.g. for regime forfettario or split-payment PA invoices.",
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "description": "Accepted values (case-insensitive): true, 1, yes, si, sì for true; any other value (e.g. false, 0, no) is false."
+            },
+            "example": true
+          },
+          {
+            "name": "splitPayment",
+            "in": "query",
+            "required": false,
+            "description": "Split payment (scissione dei pagamenti, e.g. invoices to Italian public administrations): VAT is shown on the invoice but withheld by the client, so it is subtracted from netPayable and reported in splitPaymentVatWithheldByClient.",
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "description": "Accepted values (case-insensitive): true, 1, yes, si, sì for true; any other value (e.g. false, 0, no) is false."
+            },
+            "example": false
+          },
+          {
+            "name": "stampDuty",
+            "in": "query",
+            "required": false,
+            "description": "Stamp duty / imposta di bollo mode. auto: EUR 2 applies when vatRate is 0 and the VAT base exceeds EUR 77.47. true: always apply. false: never apply. Case-insensitive.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "auto",
+                "true",
+                "false"
+              ],
+              "default": "auto"
+            },
+            "example": "auto"
+          },
+          {
+            "name": "chargeStampDutyToClient",
+            "in": "query",
+            "required": false,
+            "description": "Whether the EUR 2 stamp duty, when it applies, is charged to the client (added to grossTotal/netPayable). If false, stampDutyRequired still reports whether it was due but stampDutyCharged is 0.",
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "description": "Accepted values (case-insensitive): true, 1, yes, si, sì for true; any other value (e.g. false, 0, no) is false."
+            },
+            "example": true
+          }
+        ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "Invoice totals breakdown.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceTotals"
+                },
+                "examples": {
+                  "cassa": {
+                    "summary": "Cassa 4%, IVA 22%, ritenuta 20% on fee 1000",
+                    "value": {
+                      "currency": "EUR",
+                      "inputs": {
+                        "fee": 1000,
+                        "taxableExpenses": 0,
+                        "vatRate": 22,
+                        "professionalFundRate": 4,
+                        "inpsRechargeRate": 0,
+                        "withholdingRate": 20,
+                        "splitPayment": false,
+                        "stampDuty": "auto",
+                        "chargeStampDutyToClient": true
+                      },
+                      "professionalFund": 40,
+                      "inpsRecharge": 0,
+                      "vatBase": 1040,
+                      "vat": 228.8,
+                      "withholdingBase": 1000,
+                      "withholdingTax": 200,
+                      "stampDutyRequired": false,
+                      "stampDutyCharged": 0,
+                      "grossTotal": 1268.8,
+                      "splitPaymentVatWithheldByClient": 0,
+                      "netPayable": 1068.8,
+                      "notes": [
+                        "Cassa previdenziale and rivalsa INPS are included in the VAT base.",
+                        "Rivalsa INPS is included in the withholding base; cassa professionale is not.",
+                        "Stamp duty: EUR 2 for VAT-exempt/out-of-scope invoices over EUR 77.47 (check the applicable Natura code).",
+                        "Reference calculation only; verify regime, rates and exemptions with your accountant."
+                      ]
+                    }
+                  },
+                  "forfettario": {
+                    "summary": "Forfettario fee 100: bollo EUR 2 over EUR 77.47",
+                    "value": {
+                      "currency": "EUR",
+                      "inputs": {
+                        "fee": 100,
+                        "taxableExpenses": 0,
+                        "vatRate": 0,
+                        "professionalFundRate": 0,
+                        "inpsRechargeRate": 0,
+                        "withholdingRate": 0,
+                        "splitPayment": false,
+                        "stampDuty": "auto",
+                        "chargeStampDutyToClient": true
+                      },
+                      "professionalFund": 0,
+                      "inpsRecharge": 0,
+                      "vatBase": 100,
+                      "vat": 0,
+                      "withholdingBase": 100,
+                      "withholdingTax": 0,
+                      "stampDutyRequired": true,
+                      "stampDutyCharged": 2,
+                      "grossTotal": 102,
+                      "splitPaymentVatWithheldByClient": 0,
+                      "netPayable": 102,
+                      "notes": [
+                        "Cassa previdenziale and rivalsa INPS are included in the VAT base.",
+                        "Rivalsa INPS is included in the withholding base; cassa professionale is not.",
+                        "Stamp duty: EUR 2 for VAT-exempt/out-of-scope invoices over EUR 77.47 (check the applicable Natura code).",
+                        "Reference calculation only; verify regime, rates and exemptions with your accountant."
+                      ]
+                    }
+                  }
+                }
+              }
+            }
           },
           "400": {
-            "description": "Invalid input"
+            "description": "Invalid input (missing/out-of-range parameter, both professionalFundRate and inpsRechargeRate above 0, invalid stampDuty, or POST body not valid JSON).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "missingRequired": {
+                    "summary": "Missing required parameter",
+                    "value": {
+                      "error": "fee is required",
+                      "example": "/calculate?fee=1000&professionalFundRate=4&vatRate=22&withholdingRate=20"
+                    }
+                  },
+                  "bothFunds": {
+                    "summary": "Cassa and rivalsa together",
+                    "value": {
+                      "error": "Use either professionalFundRate (cassa) or inpsRechargeRate (rivalsa INPS), not both",
+                      "example": "/calculate?fee=1000&professionalFundRate=4&vatRate=22&withholdingRate=20"
+                    }
+                  },
+                  "outOfRange": {
+                    "summary": "Out-of-range value",
+                    "value": {
+                      "error": "vatRate must be a number between 0 and 100",
+                      "example": "/calculate?fee=1000&professionalFundRate=4&vatRate=22&withholdingRate=20"
+                    }
+                  }
+                }
+              }
+            }
           },
           "401": {
-            "description": "RapidAPI gateway required"
+            "description": "RapidAPI gateway required: subscribe on RapidAPI and call through the gateway with X-RapidAPI-Key / X-RapidAPI-Host. Direct access is disabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Subscribe on RapidAPI and call this API through the RapidAPI gateway (X-RapidAPI-Key). Direct access is disabled."
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed: use GET or POST.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Use GET or POST"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Invoice totals"
+        ],
+        "summary": "Calculate invoice totals from a fee (JSON body)",
+        "operationId": "calculateInvoiceTotalsPost",
+        "security": [
+          {
+            "RapidApiKey": [],
+            "RapidApiHost": []
+          }
+        ],
+        "description": "Same calculation as GET /calculate, with parameters in a JSON body (body fields override any query parameters).",
+        "parameters": [
+          {
+            "name": "fee",
+            "in": "query",
+            "required": true,
+            "description": "Professional fee / compenso in EUR, before cassa/rivalsa, VAT and withholding. Required on /calculate. Decimal comma accepted (e.g. 1000,50).",
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10000000
+            },
+            "example": 1000
+          },
+          {
+            "name": "taxableExpenses",
+            "in": "query",
+            "required": false,
+            "description": "Taxable expenses / spese imponibili in EUR. Added to the VAT base and to the withholding base. Decimal comma accepted.",
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10000000,
+              "default": 0
+            },
+            "example": 0
+          },
+          {
+            "name": "vatRate",
+            "in": "query",
+            "required": false,
+            "description": "VAT rate / aliquota IVA as a percentage (22 means 22%). Use 0 for forfettario / VAT-exempt / out-of-scope invoices (stamp duty may then apply).",
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100,
+              "default": 22
+            },
+            "example": 22
+          },
+          {
+            "name": "professionalFundRate",
+            "in": "query",
+            "required": false,
+            "description": "Professional-order fund / cassa previdenziale recharge rate as a percentage of the fee (typically 4). Included in the VAT base, excluded from the withholding base. Mutually exclusive with inpsRechargeRate: setting both above 0 returns 400.",
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 20,
+              "default": 0
+            },
+            "example": 4
+          },
+          {
+            "name": "inpsRechargeRate",
+            "in": "query",
+            "required": false,
+            "description": "INPS separate-management recharge / rivalsa INPS rate as a percentage of the fee (typically 4). Included in both the VAT base and the withholding base. Mutually exclusive with professionalFundRate: setting both above 0 returns 400.",
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 20,
+              "default": 0
+            },
+            "example": 0
+          },
+          {
+            "name": "withholdingRate",
+            "in": "query",
+            "required": false,
+            "description": "Withholding tax / ritenuta d'acconto rate as a percentage (typically 20). Applied to fee + taxableExpenses + INPS recharge (cassa excluded) when applyWithholding is true.",
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100,
+              "default": 20
+            },
+            "example": 20
+          },
+          {
+            "name": "applyWithholding",
+            "in": "query",
+            "required": false,
+            "description": "Whether to apply withholding tax (ritenuta d'acconto). Set false e.g. for regime forfettario or split-payment PA invoices.",
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "description": "Accepted values (case-insensitive): true, 1, yes, si, sì for true; any other value (e.g. false, 0, no) is false."
+            },
+            "example": true
+          },
+          {
+            "name": "splitPayment",
+            "in": "query",
+            "required": false,
+            "description": "Split payment (scissione dei pagamenti, e.g. invoices to Italian public administrations): VAT is shown on the invoice but withheld by the client, so it is subtracted from netPayable and reported in splitPaymentVatWithheldByClient.",
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "description": "Accepted values (case-insensitive): true, 1, yes, si, sì for true; any other value (e.g. false, 0, no) is false."
+            },
+            "example": false
+          },
+          {
+            "name": "stampDuty",
+            "in": "query",
+            "required": false,
+            "description": "Stamp duty / imposta di bollo mode. auto: EUR 2 applies when vatRate is 0 and the VAT base exceeds EUR 77.47. true: always apply. false: never apply. Case-insensitive.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "auto",
+                "true",
+                "false"
+              ],
+              "default": "auto"
+            },
+            "example": "auto"
+          },
+          {
+            "name": "chargeStampDutyToClient",
+            "in": "query",
+            "required": false,
+            "description": "Whether the EUR 2 stamp duty, when it applies, is charged to the client (added to grossTotal/netPayable). If false, stampDutyRequired still reports whether it was due but stampDutyCharged is 0.",
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "description": "Accepted values (case-insensitive): true, 1, yes, si, sì for true; any other value (e.g. false, 0, no) is false."
+            },
+            "example": true
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "description": "JSON object with the same fields as the query parameters; fee is required (in body or query).",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "fee": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 10000000,
+                    "description": "Professional fee / compenso in EUR, before cassa/rivalsa, VAT and withholding. Required on /calculate. Decimal comma accepted (e.g. 1000,50)."
+                  },
+                  "taxableExpenses": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 10000000,
+                    "default": 0,
+                    "description": "Taxable expenses / spese imponibili in EUR. Added to the VAT base and to the withholding base. Decimal comma accepted."
+                  },
+                  "vatRate": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100,
+                    "default": 22,
+                    "description": "VAT rate / aliquota IVA as a percentage (22 means 22%). Use 0 for forfettario / VAT-exempt / out-of-scope invoices (stamp duty may then apply)."
+                  },
+                  "professionalFundRate": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 20,
+                    "default": 0,
+                    "description": "Professional-order fund / cassa previdenziale recharge rate as a percentage of the fee (typically 4). Included in the VAT base, excluded from the withholding base. Mutually exclusive with inpsRechargeRate: setting both above 0 returns 400."
+                  },
+                  "inpsRechargeRate": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 20,
+                    "default": 0,
+                    "description": "INPS separate-management recharge / rivalsa INPS rate as a percentage of the fee (typically 4). Included in both the VAT base and the withholding base. Mutually exclusive with professionalFundRate: setting both above 0 returns 400."
+                  },
+                  "withholdingRate": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100,
+                    "default": 20,
+                    "description": "Withholding tax / ritenuta d'acconto rate as a percentage (typically 20). Applied to fee + taxableExpenses + INPS recharge (cassa excluded) when applyWithholding is true."
+                  },
+                  "applyWithholding": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Whether to apply withholding tax (ritenuta d'acconto). Set false e.g. for regime forfettario or split-payment PA invoices."
+                  },
+                  "splitPayment": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Split payment (scissione dei pagamenti, e.g. invoices to Italian public administrations): VAT is shown on the invoice but withheld by the client, so it is subtracted from netPayable and reported in splitPaymentVatWithheldByClient."
+                  },
+                  "stampDuty": {
+                    "type": "string",
+                    "enum": [
+                      "auto",
+                      "true",
+                      "false"
+                    ],
+                    "default": "auto",
+                    "description": "Stamp duty / imposta di bollo mode. auto: EUR 2 applies when vatRate is 0 and the VAT base exceeds EUR 77.47. true: always apply. false: never apply. Case-insensitive."
+                  },
+                  "chargeStampDutyToClient": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Whether the EUR 2 stamp duty, when it applies, is charged to the client (added to grossTotal/netPayable). If false, stampDutyRequired still reports whether it was due but stampDutyCharged is 0."
+                  }
+                },
+                "required": [
+                  "fee"
+                ],
+                "additionalProperties": true
+              },
+              "example": {
+                "fee": 1000,
+                "professionalFundRate": 4,
+                "vatRate": 22,
+                "withholdingRate": 20
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Invoice totals breakdown.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceTotals"
+                },
+                "examples": {
+                  "cassa": {
+                    "summary": "Cassa 4%, IVA 22%, ritenuta 20% on fee 1000",
+                    "value": {
+                      "currency": "EUR",
+                      "inputs": {
+                        "fee": 1000,
+                        "taxableExpenses": 0,
+                        "vatRate": 22,
+                        "professionalFundRate": 4,
+                        "inpsRechargeRate": 0,
+                        "withholdingRate": 20,
+                        "splitPayment": false,
+                        "stampDuty": "auto",
+                        "chargeStampDutyToClient": true
+                      },
+                      "professionalFund": 40,
+                      "inpsRecharge": 0,
+                      "vatBase": 1040,
+                      "vat": 228.8,
+                      "withholdingBase": 1000,
+                      "withholdingTax": 200,
+                      "stampDutyRequired": false,
+                      "stampDutyCharged": 0,
+                      "grossTotal": 1268.8,
+                      "splitPaymentVatWithheldByClient": 0,
+                      "netPayable": 1068.8,
+                      "notes": [
+                        "Cassa previdenziale and rivalsa INPS are included in the VAT base.",
+                        "Rivalsa INPS is included in the withholding base; cassa professionale is not.",
+                        "Stamp duty: EUR 2 for VAT-exempt/out-of-scope invoices over EUR 77.47 (check the applicable Natura code).",
+                        "Reference calculation only; verify regime, rates and exemptions with your accountant."
+                      ]
+                    }
+                  },
+                  "forfettario": {
+                    "summary": "Forfettario fee 100: bollo EUR 2 over EUR 77.47",
+                    "value": {
+                      "currency": "EUR",
+                      "inputs": {
+                        "fee": 100,
+                        "taxableExpenses": 0,
+                        "vatRate": 0,
+                        "professionalFundRate": 0,
+                        "inpsRechargeRate": 0,
+                        "withholdingRate": 0,
+                        "splitPayment": false,
+                        "stampDuty": "auto",
+                        "chargeStampDutyToClient": true
+                      },
+                      "professionalFund": 0,
+                      "inpsRecharge": 0,
+                      "vatBase": 100,
+                      "vat": 0,
+                      "withholdingBase": 100,
+                      "withholdingTax": 0,
+                      "stampDutyRequired": true,
+                      "stampDutyCharged": 2,
+                      "grossTotal": 102,
+                      "splitPaymentVatWithheldByClient": 0,
+                      "netPayable": 102,
+                      "notes": [
+                        "Cassa previdenziale and rivalsa INPS are included in the VAT base.",
+                        "Rivalsa INPS is included in the withholding base; cassa professionale is not.",
+                        "Stamp duty: EUR 2 for VAT-exempt/out-of-scope invoices over EUR 77.47 (check the applicable Natura code).",
+                        "Reference calculation only; verify regime, rates and exemptions with your accountant."
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input (missing/out-of-range parameter, both professionalFundRate and inpsRechargeRate above 0, invalid stampDuty, or POST body not valid JSON).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "missingRequired": {
+                    "summary": "Missing required parameter",
+                    "value": {
+                      "error": "fee is required",
+                      "example": "/calculate?fee=1000&professionalFundRate=4&vatRate=22&withholdingRate=20"
+                    }
+                  },
+                  "bothFunds": {
+                    "summary": "Cassa and rivalsa together",
+                    "value": {
+                      "error": "Use either professionalFundRate (cassa) or inpsRechargeRate (rivalsa INPS), not both",
+                      "example": "/calculate?fee=1000&professionalFundRate=4&vatRate=22&withholdingRate=20"
+                    }
+                  },
+                  "outOfRange": {
+                    "summary": "Out-of-range value",
+                    "value": {
+                      "error": "vatRate must be a number between 0 and 100",
+                      "example": "/calculate?fee=1000&professionalFundRate=4&vatRate=22&withholdingRate=20"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "RapidAPI gateway required: subscribe on RapidAPI and call through the gateway with X-RapidAPI-Key / X-RapidAPI-Host. Direct access is disabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Subscribe on RapidAPI and call this API through the RapidAPI gateway (X-RapidAPI-Key). Direct access is disabled."
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed: use GET or POST.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Use GET or POST"
+                }
+              }
+            }
           }
         }
       }
     },
     "/from-net": {
       "get": {
-        "summary": "Fee needed for target net",
+        "tags": [
+          "Invoice totals"
+        ],
+        "summary": "Fee needed for a target net payable",
+        "operationId": "feeFromNetPayable",
+        "security": [
+          {
+            "RapidApiKey": [],
+            "RapidApiHost": []
+          }
+        ],
+        "description": "Inverse calculation: given the target netPayable (netto a pagare) and the same rate/flag parameters as /calculate, finds the smallest fee (to the cent) whose net payable reaches the target, and returns the full breakdown for that fee. Example: /from-net?netPayable=1000&professionalFundRate=4&vatRate=22&withholdingRate=20 -> requiredFee 935.63.",
+        "parameters": [
+          {
+            "name": "netPayable",
+            "in": "query",
+            "required": true,
+            "description": "Target net payable / netto a pagare in EUR. Required on /from-net; the API binary-searches the smallest fee (to the cent) whose net payable reaches this target. Decimal comma accepted.",
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10000000
+            },
+            "example": 1000
+          },
+          {
+            "name": "taxableExpenses",
+            "in": "query",
+            "required": false,
+            "description": "Taxable expenses / spese imponibili in EUR. Added to the VAT base and to the withholding base. Decimal comma accepted.",
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10000000,
+              "default": 0
+            },
+            "example": 0
+          },
+          {
+            "name": "vatRate",
+            "in": "query",
+            "required": false,
+            "description": "VAT rate / aliquota IVA as a percentage (22 means 22%). Use 0 for forfettario / VAT-exempt / out-of-scope invoices (stamp duty may then apply).",
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100,
+              "default": 22
+            },
+            "example": 22
+          },
+          {
+            "name": "professionalFundRate",
+            "in": "query",
+            "required": false,
+            "description": "Professional-order fund / cassa previdenziale recharge rate as a percentage of the fee (typically 4). Included in the VAT base, excluded from the withholding base. Mutually exclusive with inpsRechargeRate: setting both above 0 returns 400.",
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 20,
+              "default": 0
+            },
+            "example": 4
+          },
+          {
+            "name": "inpsRechargeRate",
+            "in": "query",
+            "required": false,
+            "description": "INPS separate-management recharge / rivalsa INPS rate as a percentage of the fee (typically 4). Included in both the VAT base and the withholding base. Mutually exclusive with professionalFundRate: setting both above 0 returns 400.",
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 20,
+              "default": 0
+            },
+            "example": 0
+          },
+          {
+            "name": "withholdingRate",
+            "in": "query",
+            "required": false,
+            "description": "Withholding tax / ritenuta d'acconto rate as a percentage (typically 20). Applied to fee + taxableExpenses + INPS recharge (cassa excluded) when applyWithholding is true.",
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100,
+              "default": 20
+            },
+            "example": 20
+          },
+          {
+            "name": "applyWithholding",
+            "in": "query",
+            "required": false,
+            "description": "Whether to apply withholding tax (ritenuta d'acconto). Set false e.g. for regime forfettario or split-payment PA invoices.",
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "description": "Accepted values (case-insensitive): true, 1, yes, si, sì for true; any other value (e.g. false, 0, no) is false."
+            },
+            "example": true
+          },
+          {
+            "name": "splitPayment",
+            "in": "query",
+            "required": false,
+            "description": "Split payment (scissione dei pagamenti, e.g. invoices to Italian public administrations): VAT is shown on the invoice but withheld by the client, so it is subtracted from netPayable and reported in splitPaymentVatWithheldByClient.",
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "description": "Accepted values (case-insensitive): true, 1, yes, si, sì for true; any other value (e.g. false, 0, no) is false."
+            },
+            "example": false
+          },
+          {
+            "name": "stampDuty",
+            "in": "query",
+            "required": false,
+            "description": "Stamp duty / imposta di bollo mode. auto: EUR 2 applies when vatRate is 0 and the VAT base exceeds EUR 77.47. true: always apply. false: never apply. Case-insensitive.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "auto",
+                "true",
+                "false"
+              ],
+              "default": "auto"
+            },
+            "example": "auto"
+          },
+          {
+            "name": "chargeStampDutyToClient",
+            "in": "query",
+            "required": false,
+            "description": "Whether the EUR 2 stamp duty, when it applies, is charged to the client (added to grossTotal/netPayable). If false, stampDutyRequired still reports whether it was due but stampDutyCharged is 0.",
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "description": "Accepted values (case-insensitive): true, 1, yes, si, sì for true; any other value (e.g. false, 0, no) is false."
+            },
+            "example": true
+          }
+        ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "Required fee plus the full invoice totals breakdown for that fee.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceTotalsFromNet"
+                },
+                "examples": {
+                  "cassa": {
+                    "summary": "Target net 1000 with cassa 4%, IVA 22%, ritenuta 20%",
+                    "value": {
+                      "targetNetPayable": 1000,
+                      "requiredFee": 935.63,
+                      "currency": "EUR",
+                      "inputs": {
+                        "fee": 935.63,
+                        "taxableExpenses": 0,
+                        "vatRate": 22,
+                        "professionalFundRate": 4,
+                        "inpsRechargeRate": 0,
+                        "withholdingRate": 20,
+                        "splitPayment": false,
+                        "stampDuty": "auto",
+                        "chargeStampDutyToClient": true
+                      },
+                      "professionalFund": 37.43,
+                      "inpsRecharge": 0,
+                      "vatBase": 973.06,
+                      "vat": 214.07,
+                      "withholdingBase": 935.63,
+                      "withholdingTax": 187.13,
+                      "stampDutyRequired": false,
+                      "stampDutyCharged": 0,
+                      "grossTotal": 1187.13,
+                      "splitPaymentVatWithheldByClient": 0,
+                      "netPayable": 1000,
+                      "notes": [
+                        "Cassa previdenziale and rivalsa INPS are included in the VAT base.",
+                        "Rivalsa INPS is included in the withholding base; cassa professionale is not.",
+                        "Stamp duty: EUR 2 for VAT-exempt/out-of-scope invoices over EUR 77.47 (check the applicable Natura code).",
+                        "Reference calculation only; verify regime, rates and exemptions with your accountant."
+                      ]
+                    }
+                  }
+                }
+              }
+            }
           },
           "400": {
-            "description": "Invalid input"
+            "description": "Invalid input (missing/out-of-range parameter, both professionalFundRate and inpsRechargeRate above 0, invalid stampDuty, or POST body not valid JSON).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "missingRequired": {
+                    "summary": "Missing required parameter",
+                    "value": {
+                      "error": "netPayable is required",
+                      "example": "/from-net?netPayable=1000&professionalFundRate=4&vatRate=22&withholdingRate=20"
+                    }
+                  },
+                  "bothFunds": {
+                    "summary": "Cassa and rivalsa together",
+                    "value": {
+                      "error": "Use either professionalFundRate (cassa) or inpsRechargeRate (rivalsa INPS), not both",
+                      "example": "/calculate?fee=1000&professionalFundRate=4&vatRate=22&withholdingRate=20"
+                    }
+                  },
+                  "outOfRange": {
+                    "summary": "Out-of-range value",
+                    "value": {
+                      "error": "vatRate must be a number between 0 and 100",
+                      "example": "/calculate?fee=1000&professionalFundRate=4&vatRate=22&withholdingRate=20"
+                    }
+                  }
+                }
+              }
+            }
           },
           "401": {
-            "description": "RapidAPI gateway required"
+            "description": "RapidAPI gateway required: subscribe on RapidAPI and call through the gateway with X-RapidAPI-Key / X-RapidAPI-Host. Direct access is disabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Subscribe on RapidAPI and call this API through the RapidAPI gateway (X-RapidAPI-Key). Direct access is disabled."
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed: use GET or POST.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Use GET or POST"
+                }
+              }
+            }
           }
         }
+      },
+      "post": {
+        "tags": [
+          "Invoice totals"
+        ],
+        "summary": "Fee needed for a target net payable (JSON body)",
+        "operationId": "feeFromNetPayablePost",
+        "security": [
+          {
+            "RapidApiKey": [],
+            "RapidApiHost": []
+          }
+        ],
+        "description": "Same calculation as GET /from-net, with parameters in a JSON body (body fields override any query parameters).",
+        "parameters": [
+          {
+            "name": "netPayable",
+            "in": "query",
+            "required": true,
+            "description": "Target net payable / netto a pagare in EUR. Required on /from-net; the API binary-searches the smallest fee (to the cent) whose net payable reaches this target. Decimal comma accepted.",
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10000000
+            },
+            "example": 1000
+          },
+          {
+            "name": "taxableExpenses",
+            "in": "query",
+            "required": false,
+            "description": "Taxable expenses / spese imponibili in EUR. Added to the VAT base and to the withholding base. Decimal comma accepted.",
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10000000,
+              "default": 0
+            },
+            "example": 0
+          },
+          {
+            "name": "vatRate",
+            "in": "query",
+            "required": false,
+            "description": "VAT rate / aliquota IVA as a percentage (22 means 22%). Use 0 for forfettario / VAT-exempt / out-of-scope invoices (stamp duty may then apply).",
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100,
+              "default": 22
+            },
+            "example": 22
+          },
+          {
+            "name": "professionalFundRate",
+            "in": "query",
+            "required": false,
+            "description": "Professional-order fund / cassa previdenziale recharge rate as a percentage of the fee (typically 4). Included in the VAT base, excluded from the withholding base. Mutually exclusive with inpsRechargeRate: setting both above 0 returns 400.",
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 20,
+              "default": 0
+            },
+            "example": 4
+          },
+          {
+            "name": "inpsRechargeRate",
+            "in": "query",
+            "required": false,
+            "description": "INPS separate-management recharge / rivalsa INPS rate as a percentage of the fee (typically 4). Included in both the VAT base and the withholding base. Mutually exclusive with professionalFundRate: setting both above 0 returns 400.",
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 20,
+              "default": 0
+            },
+            "example": 0
+          },
+          {
+            "name": "withholdingRate",
+            "in": "query",
+            "required": false,
+            "description": "Withholding tax / ritenuta d'acconto rate as a percentage (typically 20). Applied to fee + taxableExpenses + INPS recharge (cassa excluded) when applyWithholding is true.",
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100,
+              "default": 20
+            },
+            "example": 20
+          },
+          {
+            "name": "applyWithholding",
+            "in": "query",
+            "required": false,
+            "description": "Whether to apply withholding tax (ritenuta d'acconto). Set false e.g. for regime forfettario or split-payment PA invoices.",
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "description": "Accepted values (case-insensitive): true, 1, yes, si, sì for true; any other value (e.g. false, 0, no) is false."
+            },
+            "example": true
+          },
+          {
+            "name": "splitPayment",
+            "in": "query",
+            "required": false,
+            "description": "Split payment (scissione dei pagamenti, e.g. invoices to Italian public administrations): VAT is shown on the invoice but withheld by the client, so it is subtracted from netPayable and reported in splitPaymentVatWithheldByClient.",
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "description": "Accepted values (case-insensitive): true, 1, yes, si, sì for true; any other value (e.g. false, 0, no) is false."
+            },
+            "example": false
+          },
+          {
+            "name": "stampDuty",
+            "in": "query",
+            "required": false,
+            "description": "Stamp duty / imposta di bollo mode. auto: EUR 2 applies when vatRate is 0 and the VAT base exceeds EUR 77.47. true: always apply. false: never apply. Case-insensitive.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "auto",
+                "true",
+                "false"
+              ],
+              "default": "auto"
+            },
+            "example": "auto"
+          },
+          {
+            "name": "chargeStampDutyToClient",
+            "in": "query",
+            "required": false,
+            "description": "Whether the EUR 2 stamp duty, when it applies, is charged to the client (added to grossTotal/netPayable). If false, stampDutyRequired still reports whether it was due but stampDutyCharged is 0.",
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "description": "Accepted values (case-insensitive): true, 1, yes, si, sì for true; any other value (e.g. false, 0, no) is false."
+            },
+            "example": true
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "description": "JSON object with the same fields as the query parameters; netPayable is required (in body or query).",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "netPayable": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 10000000,
+                    "description": "Target net payable / netto a pagare in EUR. Required on /from-net; the API binary-searches the smallest fee (to the cent) whose net payable reaches this target. Decimal comma accepted."
+                  },
+                  "taxableExpenses": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 10000000,
+                    "default": 0,
+                    "description": "Taxable expenses / spese imponibili in EUR. Added to the VAT base and to the withholding base. Decimal comma accepted."
+                  },
+                  "vatRate": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100,
+                    "default": 22,
+                    "description": "VAT rate / aliquota IVA as a percentage (22 means 22%). Use 0 for forfettario / VAT-exempt / out-of-scope invoices (stamp duty may then apply)."
+                  },
+                  "professionalFundRate": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 20,
+                    "default": 0,
+                    "description": "Professional-order fund / cassa previdenziale recharge rate as a percentage of the fee (typically 4). Included in the VAT base, excluded from the withholding base. Mutually exclusive with inpsRechargeRate: setting both above 0 returns 400."
+                  },
+                  "inpsRechargeRate": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 20,
+                    "default": 0,
+                    "description": "INPS separate-management recharge / rivalsa INPS rate as a percentage of the fee (typically 4). Included in both the VAT base and the withholding base. Mutually exclusive with professionalFundRate: setting both above 0 returns 400."
+                  },
+                  "withholdingRate": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100,
+                    "default": 20,
+                    "description": "Withholding tax / ritenuta d'acconto rate as a percentage (typically 20). Applied to fee + taxableExpenses + INPS recharge (cassa excluded) when applyWithholding is true."
+                  },
+                  "applyWithholding": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Whether to apply withholding tax (ritenuta d'acconto). Set false e.g. for regime forfettario or split-payment PA invoices."
+                  },
+                  "splitPayment": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Split payment (scissione dei pagamenti, e.g. invoices to Italian public administrations): VAT is shown on the invoice but withheld by the client, so it is subtracted from netPayable and reported in splitPaymentVatWithheldByClient."
+                  },
+                  "stampDuty": {
+                    "type": "string",
+                    "enum": [
+                      "auto",
+                      "true",
+                      "false"
+                    ],
+                    "default": "auto",
+                    "description": "Stamp duty / imposta di bollo mode. auto: EUR 2 applies when vatRate is 0 and the VAT base exceeds EUR 77.47. true: always apply. false: never apply. Case-insensitive."
+                  },
+                  "chargeStampDutyToClient": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Whether the EUR 2 stamp duty, when it applies, is charged to the client (added to grossTotal/netPayable). If false, stampDutyRequired still reports whether it was due but stampDutyCharged is 0."
+                  }
+                },
+                "required": [
+                  "netPayable"
+                ],
+                "additionalProperties": true
+              },
+              "example": {
+                "netPayable": 1000,
+                "professionalFundRate": 4,
+                "vatRate": 22,
+                "withholdingRate": 20
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Required fee plus the full invoice totals breakdown for that fee.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceTotalsFromNet"
+                },
+                "examples": {
+                  "cassa": {
+                    "summary": "Target net 1000 with cassa 4%, IVA 22%, ritenuta 20%",
+                    "value": {
+                      "targetNetPayable": 1000,
+                      "requiredFee": 935.63,
+                      "currency": "EUR",
+                      "inputs": {
+                        "fee": 935.63,
+                        "taxableExpenses": 0,
+                        "vatRate": 22,
+                        "professionalFundRate": 4,
+                        "inpsRechargeRate": 0,
+                        "withholdingRate": 20,
+                        "splitPayment": false,
+                        "stampDuty": "auto",
+                        "chargeStampDutyToClient": true
+                      },
+                      "professionalFund": 37.43,
+                      "inpsRecharge": 0,
+                      "vatBase": 973.06,
+                      "vat": 214.07,
+                      "withholdingBase": 935.63,
+                      "withholdingTax": 187.13,
+                      "stampDutyRequired": false,
+                      "stampDutyCharged": 0,
+                      "grossTotal": 1187.13,
+                      "splitPaymentVatWithheldByClient": 0,
+                      "netPayable": 1000,
+                      "notes": [
+                        "Cassa previdenziale and rivalsa INPS are included in the VAT base.",
+                        "Rivalsa INPS is included in the withholding base; cassa professionale is not.",
+                        "Stamp duty: EUR 2 for VAT-exempt/out-of-scope invoices over EUR 77.47 (check the applicable Natura code).",
+                        "Reference calculation only; verify regime, rates and exemptions with your accountant."
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input (missing/out-of-range parameter, both professionalFundRate and inpsRechargeRate above 0, invalid stampDuty, or POST body not valid JSON).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "missingRequired": {
+                    "summary": "Missing required parameter",
+                    "value": {
+                      "error": "netPayable is required",
+                      "example": "/from-net?netPayable=1000&professionalFundRate=4&vatRate=22&withholdingRate=20"
+                    }
+                  },
+                  "bothFunds": {
+                    "summary": "Cassa and rivalsa together",
+                    "value": {
+                      "error": "Use either professionalFundRate (cassa) or inpsRechargeRate (rivalsa INPS), not both",
+                      "example": "/calculate?fee=1000&professionalFundRate=4&vatRate=22&withholdingRate=20"
+                    }
+                  },
+                  "outOfRange": {
+                    "summary": "Out-of-range value",
+                    "value": {
+                      "error": "vatRate must be a number between 0 and 100",
+                      "example": "/calculate?fee=1000&professionalFundRate=4&vatRate=22&withholdingRate=20"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "RapidAPI gateway required: subscribe on RapidAPI and call through the gateway with X-RapidAPI-Key / X-RapidAPI-Host. Direct access is disabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Subscribe on RapidAPI and call this API through the RapidAPI gateway (X-RapidAPI-Key). Direct access is disabled."
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed: use GET or POST.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Use GET or POST"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "RapidApiKey": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-RapidAPI-Key",
+        "description": "Your RapidAPI key for a subscription to this API (free Basic plan available)."
+      },
+      "RapidApiHost": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-RapidAPI-Host",
+        "description": "italy-professional-invoice-totals-api.p.rapidapi.com"
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Human-readable error message."
+          },
+          "example": {
+            "type": "string",
+            "description": "Example of a valid request path (present on validation errors)."
+          }
+        },
+        "required": [
+          "error"
+        ]
+      },
+      "Health": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "example": "ok"
+          },
+          "service": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string",
+            "example": "1.0.0"
+          },
+          "endpoints": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "service",
+          "version",
+          "endpoints"
+        ]
+      },
+      "Presets": {
+        "type": "object",
+        "properties": {
+          "presets": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "params": {
+                  "type": "object",
+                  "description": "Parameters to pass to /calculate or /from-net.",
+                  "additionalProperties": true
+                }
+              },
+              "required": [
+                "label",
+                "params"
+              ]
+            }
+          }
+        },
+        "required": [
+          "presets"
+        ]
+      },
+      "InvoiceTotals": {
+        "type": "object",
+        "properties": {
+          "currency": {
+            "type": "string",
+            "enum": [
+              "EUR"
+            ]
+          },
+          "inputs": {
+            "type": "object",
+            "description": "Echo of the effective inputs after defaults are applied. withholdingRate is reported as 0 when applyWithholding is false.",
+            "properties": {
+              "fee": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Fee in EUR (on /from-net: the computed required fee)."
+              },
+              "taxableExpenses": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Taxable expenses in EUR."
+              },
+              "vatRate": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "professionalFundRate": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 20
+              },
+              "inpsRechargeRate": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 20
+              },
+              "withholdingRate": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100,
+                "description": "Effective withholding rate; 0 when applyWithholding=false."
+              },
+              "splitPayment": {
+                "type": "boolean"
+              },
+              "stampDuty": {
+                "type": "string",
+                "enum": [
+                  "auto",
+                  "true",
+                  "false"
+                ]
+              },
+              "chargeStampDutyToClient": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "fee",
+              "taxableExpenses",
+              "vatRate",
+              "professionalFundRate",
+              "inpsRechargeRate",
+              "withholdingRate",
+              "splitPayment",
+              "stampDuty",
+              "chargeStampDutyToClient"
+            ]
+          },
+          "professionalFund": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Cassa previdenziale amount (fee x professionalFundRate), EUR."
+          },
+          "inpsRecharge": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Rivalsa INPS amount (fee x inpsRechargeRate), EUR."
+          },
+          "vatBase": {
+            "type": "number",
+            "minimum": 0,
+            "description": "VAT base in EUR: fee + taxableExpenses + professionalFund + inpsRecharge."
+          },
+          "vat": {
+            "type": "number",
+            "minimum": 0,
+            "description": "VAT amount in EUR (vatBase x vatRate)."
+          },
+          "withholdingBase": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Withholding base in EUR: fee + taxableExpenses + inpsRecharge (cassa excluded)."
+          },
+          "withholdingTax": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Ritenuta d'acconto withheld by the client, EUR (0 when applyWithholding=false)."
+          },
+          "stampDutyRequired": {
+            "type": "boolean",
+            "description": "True when vatRate=0 and vatBase > EUR 77.47, regardless of the stampDuty mode."
+          },
+          "stampDutyCharged": {
+            "type": "number",
+            "minimum": 0,
+            "description": "EUR 2 when stamp duty applies (per stampDuty mode) and chargeStampDutyToClient=true, otherwise 0."
+          },
+          "grossTotal": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Invoice gross total in EUR: vatBase + vat + stampDutyCharged."
+          },
+          "splitPaymentVatWithheldByClient": {
+            "type": "number",
+            "minimum": 0,
+            "description": "VAT withheld by the client under split payment, EUR (equals vat when splitPayment=true, otherwise 0)."
+          },
+          "netPayable": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Net payable to the professional in EUR: grossTotal - withholdingTax - splitPaymentVatWithheldByClient."
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Calculation rules and disclaimer (reference calculation only, not tax advice)."
+          }
+        },
+        "required": [
+          "currency",
+          "inputs",
+          "professionalFund",
+          "inpsRecharge",
+          "vatBase",
+          "vat",
+          "withholdingBase",
+          "withholdingTax",
+          "stampDutyRequired",
+          "stampDutyCharged",
+          "grossTotal",
+          "splitPaymentVatWithheldByClient",
+          "netPayable",
+          "notes"
+        ]
+      },
+      "InvoiceTotalsFromNet": {
+        "type": "object",
+        "description": "Same fields as /calculate, prefixed by targetNetPayable and requiredFee; inputs.fee equals requiredFee and netPayable is the first cent value >= targetNetPayable.",
+        "properties": {
+          "targetNetPayable": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Requested target net payable in EUR."
+          },
+          "requiredFee": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Smallest fee (to the cent) reaching the target net payable, EUR."
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "EUR"
+            ]
+          },
+          "inputs": {
+            "type": "object",
+            "description": "Echo of the effective inputs after defaults are applied. withholdingRate is reported as 0 when applyWithholding is false.",
+            "properties": {
+              "fee": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Fee in EUR (on /from-net: the computed required fee)."
+              },
+              "taxableExpenses": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Taxable expenses in EUR."
+              },
+              "vatRate": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "professionalFundRate": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 20
+              },
+              "inpsRechargeRate": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 20
+              },
+              "withholdingRate": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100,
+                "description": "Effective withholding rate; 0 when applyWithholding=false."
+              },
+              "splitPayment": {
+                "type": "boolean"
+              },
+              "stampDuty": {
+                "type": "string",
+                "enum": [
+                  "auto",
+                  "true",
+                  "false"
+                ]
+              },
+              "chargeStampDutyToClient": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "fee",
+              "taxableExpenses",
+              "vatRate",
+              "professionalFundRate",
+              "inpsRechargeRate",
+              "withholdingRate",
+              "splitPayment",
+              "stampDuty",
+              "chargeStampDutyToClient"
+            ]
+          },
+          "professionalFund": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Cassa previdenziale amount (fee x professionalFundRate), EUR."
+          },
+          "inpsRecharge": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Rivalsa INPS amount (fee x inpsRechargeRate), EUR."
+          },
+          "vatBase": {
+            "type": "number",
+            "minimum": 0,
+            "description": "VAT base in EUR: fee + taxableExpenses + professionalFund + inpsRecharge."
+          },
+          "vat": {
+            "type": "number",
+            "minimum": 0,
+            "description": "VAT amount in EUR (vatBase x vatRate)."
+          },
+          "withholdingBase": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Withholding base in EUR: fee + taxableExpenses + inpsRecharge (cassa excluded)."
+          },
+          "withholdingTax": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Ritenuta d'acconto withheld by the client, EUR (0 when applyWithholding=false)."
+          },
+          "stampDutyRequired": {
+            "type": "boolean",
+            "description": "True when vatRate=0 and vatBase > EUR 77.47, regardless of the stampDuty mode."
+          },
+          "stampDutyCharged": {
+            "type": "number",
+            "minimum": 0,
+            "description": "EUR 2 when stamp duty applies (per stampDuty mode) and chargeStampDutyToClient=true, otherwise 0."
+          },
+          "grossTotal": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Invoice gross total in EUR: vatBase + vat + stampDutyCharged."
+          },
+          "splitPaymentVatWithheldByClient": {
+            "type": "number",
+            "minimum": 0,
+            "description": "VAT withheld by the client under split payment, EUR (equals vat when splitPayment=true, otherwise 0)."
+          },
+          "netPayable": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Net payable to the professional in EUR: grossTotal - withholdingTax - splitPaymentVatWithheldByClient."
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Calculation rules and disclaimer (reference calculation only, not tax advice)."
+          }
+        },
+        "required": [
+          "targetNetPayable",
+          "requiredFee",
+          "currency",
+          "inputs",
+          "professionalFund",
+          "inpsRecharge",
+          "vatBase",
+          "vat",
+          "withholdingBase",
+          "withholdingTax",
+          "stampDutyRequired",
+          "stampDutyCharged",
+          "grossTotal",
+          "splitPaymentVatWithheldByClient",
+          "netPayable",
+          "notes"
+        ]
       }
     }
   }
