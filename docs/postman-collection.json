@@ -1,7 +1,8 @@
 {
   "info": {
     "name": "Italy Professional Invoice Totals API",
-    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Italian professional invoice totals: compenso, cassa previdenziale, rivalsa INPS, IVA, ritenuta d'acconto, imposta di bollo, split payment and netto a pagare, plus /from-net to solve backwards from a target net. RapidAPI: https://rapidapi.com/bianchiniluka/api/italy-professional-invoice-totals-api — free tier 500 requests/month. Set the rapidapiKey collection variable to your key (never commit a real key). Reference calculation only, not tax advice."
   },
   "item": [
     {
@@ -11,7 +12,8 @@
         "header": [
           {
             "key": "x-rapidapi-key",
-            "value": "{{rapidapiKey}}"
+            "value": "{{rapidapiKey}}",
+            "description": "Your RapidAPI key. Subscribe to the API on RapidAPI (free tier: 500 requests/month) and paste the key into the rapidapiKey variable. Never commit a real key."
           },
           {
             "key": "x-rapidapi-host",
@@ -27,7 +29,8 @@
           "path": [
             "health"
           ]
-        }
+        },
+        "description": "Status and endpoint list."
       }
     },
     {
@@ -37,7 +40,8 @@
         "header": [
           {
             "key": "x-rapidapi-key",
-            "value": "{{rapidapiKey}}"
+            "value": "{{rapidapiKey}}",
+            "description": "Your RapidAPI key. Subscribe to the API on RapidAPI (free tier: 500 requests/month) and paste the key into the rapidapiKey variable. Never commit a real key."
           },
           {
             "key": "x-rapidapi-host",
@@ -53,17 +57,19 @@
           "path": [
             "presets"
           ]
-        }
+        },
+        "description": "Common scenarios as parameter sets: professionalFund (cassa 4%), gestioneSeparata (rivalsa INPS 4%), forfettario, splitPaymentPA."
       }
     },
     {
-      "name": "Calculate cassa",
+      "name": "Calculate — cassa previdenziale",
       "request": {
         "method": "GET",
         "header": [
           {
             "key": "x-rapidapi-key",
-            "value": "{{rapidapiKey}}"
+            "value": "{{rapidapiKey}}",
+            "description": "Your RapidAPI key. Subscribe to the API on RapidAPI (free tier: 500 requests/month) and paste the key into the rapidapiKey variable. Never commit a real key."
           },
           {
             "key": "x-rapidapi-host",
@@ -78,18 +84,42 @@
           ],
           "path": [
             "calculate"
+          ],
+          "query": [
+            {
+              "key": "fee",
+              "value": "1000",
+              "description": "Fee (compenso) in EUR, required for /calculate"
+            },
+            {
+              "key": "professionalFundRate",
+              "value": "4",
+              "description": "Cassa previdenziale rate % (in VAT base, NOT in withholding base)"
+            },
+            {
+              "key": "vatRate",
+              "value": "22",
+              "description": "IVA rate % (default 22; 0 for forfettario/exempt)"
+            },
+            {
+              "key": "withholdingRate",
+              "value": "20",
+              "description": "Ritenuta d'acconto rate % (default 20)"
+            }
           ]
-        }
+        },
+        "description": "Fee EUR 1,000 + cassa 4%: VAT base 1,040, IVA 228.80, ritenuta 20% on 1,000 = 200 (cassa is outside the withholding base), netPayable 1068.80."
       }
     },
     {
-      "name": "Calculate rivalsa INPS",
+      "name": "Calculate — rivalsa INPS (gestione separata)",
       "request": {
         "method": "GET",
         "header": [
           {
             "key": "x-rapidapi-key",
-            "value": "{{rapidapiKey}}"
+            "value": "{{rapidapiKey}}",
+            "description": "Your RapidAPI key. Subscribe to the API on RapidAPI (free tier: 500 requests/month) and paste the key into the rapidapiKey variable. Never commit a real key."
           },
           {
             "key": "x-rapidapi-host",
@@ -104,18 +134,147 @@
           ],
           "path": [
             "calculate"
+          ],
+          "query": [
+            {
+              "key": "fee",
+              "value": "1000",
+              "description": "Fee (compenso) in EUR, required for /calculate"
+            },
+            {
+              "key": "inpsRechargeRate",
+              "value": "4",
+              "description": "Rivalsa INPS rate % (in VAT base AND withholding base); alternative to professionalFundRate"
+            },
+            {
+              "key": "vatRate",
+              "value": "22",
+              "description": "IVA rate % (default 22; 0 for forfettario/exempt)"
+            },
+            {
+              "key": "withholdingRate",
+              "value": "20",
+              "description": "Ritenuta d'acconto rate % (default 20)"
+            }
           ]
-        }
+        },
+        "description": "Fee EUR 1,000 + rivalsa INPS 4%: ritenuta base includes the rivalsa (1,040), ritenuta 208, netPayable 1060.80."
       }
     },
     {
-      "name": "From net",
+      "name": "Calculate — forfettario + bollo",
       "request": {
         "method": "GET",
         "header": [
           {
             "key": "x-rapidapi-key",
-            "value": "{{rapidapiKey}}"
+            "value": "{{rapidapiKey}}",
+            "description": "Your RapidAPI key. Subscribe to the API on RapidAPI (free tier: 500 requests/month) and paste the key into the rapidapiKey variable. Never commit a real key."
+          },
+          {
+            "key": "x-rapidapi-host",
+            "value": "italy-professional-invoice-totals-api.p.rapidapi.com"
+          }
+        ],
+        "url": {
+          "raw": "https://italy-professional-invoice-totals-api.p.rapidapi.com/calculate?fee=1000&vatRate=0&applyWithholding=false&stampDuty=auto",
+          "protocol": "https",
+          "host": [
+            "italy-professional-invoice-totals-api.p.rapidapi.com"
+          ],
+          "path": [
+            "calculate"
+          ],
+          "query": [
+            {
+              "key": "fee",
+              "value": "1000",
+              "description": "Fee (compenso) in EUR, required for /calculate"
+            },
+            {
+              "key": "vatRate",
+              "value": "0",
+              "description": "IVA rate % (default 22; 0 for forfettario/exempt)"
+            },
+            {
+              "key": "applyWithholding",
+              "value": "false",
+              "description": "Set false for forfettario / split payment PA (default true)"
+            },
+            {
+              "key": "stampDuty",
+              "value": "auto",
+              "description": "Bollo: auto (EUR 2 if VAT-exempt over EUR 77.47), true or false"
+            }
+          ]
+        },
+        "description": "Regime forfettario: vatRate 0, no ritenuta; EUR 2 bollo applies over EUR 77.47 (stampDuty=auto), so fee 1,000 nets 1002."
+      }
+    },
+    {
+      "name": "Calculate — split payment PA",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "x-rapidapi-key",
+            "value": "{{rapidapiKey}}",
+            "description": "Your RapidAPI key. Subscribe to the API on RapidAPI (free tier: 500 requests/month) and paste the key into the rapidapiKey variable. Never commit a real key."
+          },
+          {
+            "key": "x-rapidapi-host",
+            "value": "italy-professional-invoice-totals-api.p.rapidapi.com"
+          }
+        ],
+        "url": {
+          "raw": "https://italy-professional-invoice-totals-api.p.rapidapi.com/calculate?fee=1000&professionalFundRate=4&vatRate=22&splitPayment=true&applyWithholding=false",
+          "protocol": "https",
+          "host": [
+            "italy-professional-invoice-totals-api.p.rapidapi.com"
+          ],
+          "path": [
+            "calculate"
+          ],
+          "query": [
+            {
+              "key": "fee",
+              "value": "1000",
+              "description": "Fee (compenso) in EUR, required for /calculate"
+            },
+            {
+              "key": "professionalFundRate",
+              "value": "4",
+              "description": "Cassa previdenziale rate % (in VAT base, NOT in withholding base)"
+            },
+            {
+              "key": "vatRate",
+              "value": "22",
+              "description": "IVA rate % (default 22; 0 for forfettario/exempt)"
+            },
+            {
+              "key": "splitPayment",
+              "value": "true",
+              "description": "Split payment: IVA shown but paid by the client to the tax authority"
+            },
+            {
+              "key": "applyWithholding",
+              "value": "false",
+              "description": "Set false for forfettario / split payment PA (default true)"
+            }
+          ]
+        },
+        "description": "Split payment: grossTotal 1268.80, IVA 228.80 withheld by the PA client, netPayable 1040."
+      }
+    },
+    {
+      "name": "From net — fee for a target net",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "x-rapidapi-key",
+            "value": "{{rapidapiKey}}",
+            "description": "Your RapidAPI key. Subscribe to the API on RapidAPI (free tier: 500 requests/month) and paste the key into the rapidapiKey variable. Never commit a real key."
           },
           {
             "key": "x-rapidapi-host",
@@ -130,7 +289,71 @@
           ],
           "path": [
             "from-net"
+          ],
+          "query": [
+            {
+              "key": "netPayable",
+              "value": "1000",
+              "description": "Target net payable (netto a pagare) in EUR, required for /from-net"
+            },
+            {
+              "key": "professionalFundRate",
+              "value": "4",
+              "description": "Cassa previdenziale rate % (in VAT base, NOT in withholding base)"
+            },
+            {
+              "key": "vatRate",
+              "value": "22",
+              "description": "IVA rate % (default 22; 0 for forfettario/exempt)"
+            },
+            {
+              "key": "withholdingRate",
+              "value": "20",
+              "description": "Ritenuta d'acconto rate % (default 20)"
+            }
           ]
+        },
+        "description": "Working backwards: requiredFee 935.63 reaches netPayable 1000 with cassa 4%, IVA 22%, ritenuta 20%."
+      }
+    },
+    {
+      "name": "Calculate — POST JSON body",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "x-rapidapi-key",
+            "value": "{{rapidapiKey}}",
+            "description": "Your RapidAPI key. Subscribe to the API on RapidAPI (free tier: 500 requests/month) and paste the key into the rapidapiKey variable. Never commit a real key."
+          },
+          {
+            "key": "x-rapidapi-host",
+            "value": "italy-professional-invoice-totals-api.p.rapidapi.com"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "https://italy-professional-invoice-totals-api.p.rapidapi.com/calculate",
+          "protocol": "https",
+          "host": [
+            "italy-professional-invoice-totals-api.p.rapidapi.com"
+          ],
+          "path": [
+            "calculate"
+          ]
+        },
+        "description": "Same as the cassa GET example, with a JSON body instead of query parameters. netPayable 1068.80.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"fee\": 1000,\n  \"professionalFundRate\": 4,\n  \"vatRate\": 22,\n  \"withholdingRate\": 20\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
         }
       }
     }
@@ -138,7 +361,8 @@
   "variable": [
     {
       "key": "rapidapiKey",
-      "value": ""
+      "value": "",
+      "description": "YOUR RapidAPI key — subscribe free on RapidAPI, then paste it here. Do not commit a real key."
     }
   ]
 }
